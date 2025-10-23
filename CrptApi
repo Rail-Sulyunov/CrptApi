@@ -1,0 +1,108 @@
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.http.HttpResponse;
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.entity.StringEntity;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClients;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+public class CrptApi {
+
+private final Semaphore semaphore;
+private final TimeUnit timeUnit;
+private final ObjectMapper objectMapper = new ObjectMapper();
+private final CloseableHttpClient httpClient = HttpClients.createDefault();
+
+public CrptApi(TimeUnit timeUnit, int requestLimit) {
+if (requestLimit <= 0) {
+throw new IllegalArgumentException("Лимит запроса должен быть положительным");
+}
+
+this.timeUnit = timeUnit;
+this.semaphore = new Semaphore(requestLimit);
+
+}
+/**
+* Метод создает документ для ввода товара в оборот.
+*
+* @param document Объект документа
+* @param signature Подпись документа
+*/
+
+public void createDocument(Document document, String signature) throws Exception {
+
+try {
+acquireSemaphore();
+
+String jsonData = serializeToJson(document);
+HttpPost postRequest = prepareHttpPost(jsonData, signature);
+sendAndHandle(postRequest);
+} finally {
+releaseSemaphore();
+}
+}
+
+private void acquireSemaphore() throws InterruptedException {
+
+semaphore.acquire();
+}
+
+private void releaseSemaphore() {
+semaphore.release();
+
+}
+
+private HttpPost prepareHttpPost(String data, String signature) {
+HttpPost postRequest = new HttpPost("https://api.chestnyznak.ru/v1/document/create");
+postRequest.addHeader("Content-Type", "application/json");
+postRequest.addHeader("Signature", signature);
+try {
+postRequest.setEntity(new StringEntity(data));
+} catch (Exception e) {
+throw new RuntimeException(e.getMessage(), e);
+}
+return postRequest;
+}
+
+private String serializeToJson(Object obj) throws JsonProcessingException {
+
+return objectMapper.writeValueAsString(obj);
+
+}
+
+private void sendAndHandle(HttpPost postRequest) throws Exception {
+try (CloseableHttpClient client = HttpClients.createDefault()) {
+HttpResponse response = client.execute(postRequest);
+System.out.println(response.getStatusLine().toString());
+}
+}
+
+static class Document {
+
+private String productName;
+private long quantity;
+public Document(String productName, long quantity) {
+this.productName = productName;
+this.quantity = quantity;
+}
+
+public String getProductName() {
+return productName;
+}
+
+public void setProductName(String productName) {
+this.productName = productName;
+}
+
+public long getQuantity() {
+return quantity;
+
+}
+
+public void setQuantity(long quantity) {
+this.quantity = quantity;
+}
+}
+}
